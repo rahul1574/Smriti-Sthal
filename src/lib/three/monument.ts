@@ -1,6 +1,17 @@
 import * as THREE from "three";
-import type { PlaqueItemState, PlaqueKey } from "@/types/memorial";
-import { createPlaqueTexture, type GraniteMaterials } from "./textures";
+import {
+  DEFAULT_MONUMENT_COLORS,
+  type MonumentElementKey,
+  type PlaqueItemState,
+  type PlaqueKey,
+  type PlaqueStateMap,
+} from "@/types/memorial";
+import {
+  createPlaqueTexture,
+  createPolishedGraniteDiffuseMap,
+  createSpeckledGraniteMap,
+  type GraniteMaterials,
+} from "./textures";
 
 export interface AnimatedChain {
   pivot: THREE.Group;
@@ -14,16 +25,30 @@ export interface MonumentBuildResult {
   plaqueMeshes: Record<PlaqueKey, THREE.Mesh>;
   animatedChains: AnimatedChain[];
   refreshPlaque: (key: PlaqueKey, item: PlaqueItemState) => void;
+  setElementColor: (
+    key: MonumentElementKey,
+    hexColor: string,
+    plaques: PlaqueStateMap
+  ) => void;
   dispose: () => void;
 }
 
 export function buildMonument(materials: GraniteMaterials): MonumentBuildResult {
-  const { polishedGraniteMat, speckledGraniteMat, upperPedestalMat } =
-    materials;
+  const {
+    polishedMap,
+    speckledMap,
+    polishedGraniteMat,
+    speckledGraniteMat,
+    upperPedestalMat: baseUpperPedestalMat,
+  } = materials;
 
   const monumentGroup = new THREE.Group();
   const geometries: THREE.BufferGeometry[] = [];
   const localMaterials: THREE.Material[] = [];
+  const customElementTextures = new Map<
+    MonumentElementKey,
+    THREE.CanvasTexture
+  >();
 
   const trackGeo = <T extends THREE.BufferGeometry>(geo: T): T => {
     geometries.push(geo);
@@ -33,6 +58,17 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
     localMaterials.push(mat);
     return mat;
   };
+
+  // Per-element cloned materials so each part can be colored independently
+  const baseTrimMat = trackMat(speckledGraniteMat.clone());
+  const mainPlinthMat = trackMat(polishedGraniteMat.clone());
+  const stepsMat = trackMat(speckledGraniteMat.clone());
+  const stepTreadsMat = trackMat(polishedGraniteMat.clone());
+  const upperPedestalMat = trackMat(baseUpperPedestalMat.clone());
+  const leftPillarMat = trackMat(polishedGraniteMat.clone());
+  const leftCrownMat = trackMat(speckledGraniteMat.clone());
+  const rightPillarMat = trackMat(polishedGraniteMat.clone());
+  const rightCapMat = trackMat(speckledGraniteMat.clone());
 
   // --- A. Lower Main Plinth ---
   const baseWidth = 5.45;
@@ -44,7 +80,7 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
   const baseTrimGeo = trackGeo(
     new THREE.BoxGeometry(baseWidth + 0.03, trimHeight, baseDepth + 0.03)
   );
-  const baseTrimMesh = new THREE.Mesh(baseTrimGeo, speckledGraniteMat);
+  const baseTrimMesh = new THREE.Mesh(baseTrimGeo, baseTrimMat);
   baseTrimMesh.position.y = trimHeight / 2;
   baseTrimMesh.castShadow = true;
   baseTrimMesh.receiveShadow = true;
@@ -54,7 +90,7 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
   const mainPlinthGeo = trackGeo(
     new THREE.BoxGeometry(baseWidth, mainPlinthHeight, baseDepth)
   );
-  const mainPlinthMesh = new THREE.Mesh(mainPlinthGeo, polishedGraniteMat);
+  const mainPlinthMesh = new THREE.Mesh(mainPlinthGeo, mainPlinthMat);
   mainPlinthMesh.position.y = trimHeight + mainPlinthHeight / 2;
   mainPlinthMesh.castShadow = true;
   mainPlinthMesh.receiveShadow = true;
@@ -100,13 +136,13 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
     const zPos = baseDepth / 2 + (i + 0.5) * stepDepth;
 
     const stepGeo = trackGeo(new THREE.BoxGeometry(stepWidth, currentH, stepDepth));
-    const stepMesh = new THREE.Mesh(stepGeo, speckledGraniteMat);
+    const stepMesh = new THREE.Mesh(stepGeo, stepsMat);
     stepMesh.position.set(stepXCenter, currentH / 2, zPos);
     stepMesh.castShadow = true;
     stepMesh.receiveShadow = true;
     stepsGroup.add(stepMesh);
 
-    const treadMesh = new THREE.Mesh(treadGeo, polishedGraniteMat);
+    const treadMesh = new THREE.Mesh(treadGeo, stepTreadsMat);
     treadMesh.position.set(stepXCenter, currentH + 0.004, zPos);
     treadMesh.receiveShadow = true;
     stepsGroup.add(treadMesh);
@@ -131,12 +167,15 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
 
   const tier2TopY = platformTopY + tier2Height; // 1.78
 
+  let currentPlaqueAccent = DEFAULT_MONUMENT_COLORS.plaqueAccent;
+
   // Center Pedestal Plaque ("photo") - 0.84 x 0.44 aspect ratio
   let photoTex = createPlaqueTexture({
     text: "photo",
     isCursive: false,
     width: 840,
     height: 440,
+    accentColor: currentPlaqueAccent,
   });
   const photoPlaqueMat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -172,11 +211,11 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
 
   // Left Pillar + Base Plinth Collar + Carved Crenellated Crown
   const leftPillarX = tier2X - 0.54;
-  const leftCollar = new THREE.Mesh(collarGeo, polishedGraniteMat);
+  const leftCollar = new THREE.Mesh(collarGeo, leftPillarMat);
   leftCollar.position.set(leftPillarX, tier2TopY + 0.04, pillarZ);
   monumentGroup.add(leftCollar);
 
-  const leftPillarMesh = new THREE.Mesh(pillarGeo, polishedGraniteMat);
+  const leftPillarMesh = new THREE.Mesh(pillarGeo, leftPillarMat);
   leftPillarMesh.position.set(
     leftPillarX,
     tier2TopY + pillarHeight / 2,
@@ -192,7 +231,7 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
     trackGeo(
       new THREE.BoxGeometry(pillarWidth + 0.04, 0.11, pillarDepth + 0.04)
     ),
-    speckledGraniteMat
+    leftCrownMat
   );
   crownBase.position.y = 0.055;
   crownGroup.add(crownBase);
@@ -217,7 +256,7 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
     [0.33, 0.18, 0.14],
   ];
   toothPositions.forEach(([tx, ty, tz]) => {
-    const tooth = new THREE.Mesh(toothGeo, speckledGraniteMat);
+    const tooth = new THREE.Mesh(toothGeo, leftCrownMat);
     tooth.position.set(tx, ty, tz);
     tooth.rotation.y = Math.PI / 4;
     tooth.castShadow = true;
@@ -228,11 +267,11 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
 
   // Right Pillar + Base Plinth Collar + Flat Beveled Speckled Granite Cap
   const rightPillarX = tier2X + 0.5;
-  const rightCollar = new THREE.Mesh(collarGeo, polishedGraniteMat);
+  const rightCollar = new THREE.Mesh(collarGeo, rightPillarMat);
   rightCollar.position.set(rightPillarX, tier2TopY + 0.04, pillarZ);
   monumentGroup.add(rightCollar);
 
-  const rightPillarMesh = new THREE.Mesh(pillarGeo, polishedGraniteMat);
+  const rightPillarMesh = new THREE.Mesh(pillarGeo, rightPillarMat);
   rightPillarMesh.position.set(
     rightPillarX,
     tier2TopY + pillarHeight / 2,
@@ -246,7 +285,7 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
     trackGeo(
       new THREE.BoxGeometry(pillarWidth + 0.03, 0.1, pillarDepth + 0.03)
     ),
-    speckledGraniteMat
+    rightCapMat
   );
   rightCapMesh.position.set(
     rightPillarX,
@@ -264,6 +303,7 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
     isCursive: true,
     width: 540,
     height: 648,
+    accentColor: currentPlaqueAccent,
   });
   const name1Mat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -285,6 +325,7 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
     isCursive: true,
     width: 540,
     height: 648,
+    accentColor: currentPlaqueAccent,
   });
   const name2Mat = trackMat(
     new THREE.MeshStandardMaterial({
@@ -359,30 +400,25 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
   }
 
   const margin = 0.22;
-  const xMin = -baseWidth / 2 + margin; // -2.505
-  const xMax = baseWidth / 2 - margin; // +2.505
-  const zMin = -baseDepth / 2 + margin; // -2.005
-  const zMax = baseDepth / 2 - margin; // +2.005
+  const xMin = -baseWidth / 2 + margin;
+  const xMax = baseWidth / 2 - margin;
+  const zMin = -baseDepth / 2 + margin;
+  const zMax = baseDepth / 2 - margin;
 
-  // Front edge bollards
   const pFrontLeftCorner = createBollard(xMin, platformTopY, zMax);
   const pFrontMidLeft = createBollard(-0.85, platformTopY, zMax);
   const pFrontStepLeft = createBollard(0.78, platformTopY, zMax);
   const pFrontStepRight = createBollard(2.36, platformTopY, zMax);
 
-  // Left side bollards
   const pLeftMid = createBollard(xMin, platformTopY, 0.0);
   const pBackLeftCorner = createBollard(xMin, platformTopY, zMin);
 
-  // Back side bollards
   const pBackMidLeft = createBollard(-0.85, platformTopY, zMin);
   const pBackMidRight = createBollard(0.85, platformTopY, zMin);
   const pBackRightCorner = createBollard(xMax, platformTopY, zMin);
 
-  // Right side bollards
   const pRightMid = createBollard(xMax, platformTopY, 0.0);
 
-  // Bottom-of-stairs bollards
   const stepBottomY = stepRise;
   const stepFrontZ = baseDepth / 2 + numSteps * stepDepth - 0.14;
   const pStairBottomLeft = createBollard(
@@ -477,6 +513,7 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
       fitMode: item.fit,
       width: item.width,
       height: item.height,
+      accentColor: currentPlaqueAccent,
     });
 
     if (key === "name1") {
@@ -497,6 +534,78 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
     }
   }
 
+  const graniteElementMap: Record<
+    Exclude<MonumentElementKey, "bollards" | "chains" | "plaqueAccent">,
+    { mat: THREE.MeshStandardMaterial; kind: "polished" | "speckled" }
+  > = {
+    leftPillar: { mat: leftPillarMat, kind: "polished" },
+    leftCrown: { mat: leftCrownMat, kind: "speckled" },
+    rightPillar: { mat: rightPillarMat, kind: "polished" },
+    rightCap: { mat: rightCapMat, kind: "speckled" },
+    upperPedestal: { mat: upperPedestalMat, kind: "speckled" },
+    mainPlinth: { mat: mainPlinthMat, kind: "polished" },
+    baseTrim: { mat: baseTrimMat, kind: "speckled" },
+    steps: { mat: stepsMat, kind: "speckled" },
+    stepTreads: { mat: stepTreadsMat, kind: "polished" },
+  };
+
+  function setElementColor(
+    key: MonumentElementKey,
+    hexColor: string,
+    plaques: PlaqueStateMap
+  ) {
+    const normalized = hexColor.toLowerCase();
+
+    if (key === "bollards") {
+      bronzeMat.color.set(normalized);
+      return;
+    }
+
+    if (key === "chains") {
+      chainLinkMat.color.set(normalized);
+      return;
+    }
+
+    if (key === "plaqueAccent") {
+      if (currentPlaqueAccent.toLowerCase() === normalized) return;
+      currentPlaqueAccent = normalized;
+      refreshPlaque("name1", plaques.name1);
+      refreshPlaque("name2", plaques.name2);
+      refreshPlaque("photo", plaques.photo);
+      return;
+    }
+
+    const entry = graniteElementMap[key];
+    const oldTex = customElementTextures.get(key);
+    if (oldTex) {
+      oldTex.dispose();
+      customElementTextures.delete(key);
+    }
+
+    const isDefault =
+      normalized === DEFAULT_MONUMENT_COLORS[key].toLowerCase();
+
+    if (isDefault) {
+      entry.mat.map = entry.kind === "polished" ? polishedMap : speckledMap;
+      if (key === "upperPedestal") {
+        entry.mat.color.setHex(0xd0d4da);
+      } else {
+        entry.mat.color.setHex(0xffffff);
+      }
+      entry.mat.needsUpdate = true;
+      return;
+    }
+
+    const customTex =
+      entry.kind === "polished"
+        ? createPolishedGraniteDiffuseMap(normalized)
+        : createSpeckledGraniteMap(normalized);
+    customElementTextures.set(key, customTex);
+    entry.mat.map = customTex;
+    entry.mat.color.setHex(0xffffff);
+    entry.mat.needsUpdate = true;
+  }
+
   return {
     monumentGroup,
     plaqueMeshes: {
@@ -506,13 +615,15 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
     },
     animatedChains,
     refreshPlaque,
+    setElementColor,
     dispose: () => {
       name1Tex.dispose();
       name2Tex.dispose();
       photoTex.dispose();
+      customElementTextures.forEach((tex) => tex.dispose());
+      customElementTextures.clear();
       geometries.forEach((g) => g.dispose());
       localMaterials.forEach((m) => m.dispose());
     },
   };
 }
-

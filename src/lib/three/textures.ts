@@ -2,28 +2,73 @@ import * as THREE from "three";
 import type { FitMode } from "@/types/memorial";
 
 export interface GraniteMaterials {
+  polishedMap: THREE.CanvasTexture;
+  roughMap: THREE.CanvasTexture;
+  speckledMap: THREE.CanvasTexture;
   polishedGraniteMat: THREE.MeshStandardMaterial;
   speckledGraniteMat: THREE.MeshStandardMaterial;
   upperPedestalMat: THREE.MeshStandardMaterial;
   dispose: () => void;
 }
 
-export function createGraniteTextures(): GraniteMaterials {
-  // 1. Polished Veined Dark Black/Grey Granite (Lower Plinth Walls, Top Deck & Twin Pillars)
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace("#", "").trim();
+  const num = parseInt(clean.length === 3 ? clean.replace(/(.)/g, "$1$1") : clean, 16);
+  if (Number.isNaN(num)) return [24, 26, 29];
+  return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function mixRgb(
+  a: [number, number, number],
+  b: [number, number, number],
+  t: number
+): [number, number, number] {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+
+function rgbaStr(rgb: [number, number, number], alpha: number): string {
+  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
+}
+
+export function createPolishedGraniteDiffuseMap(
+  baseHex = "#181a1d"
+): THREE.CanvasTexture {
+  const isDefault = baseHex.toLowerCase() === "#181a1d";
+  const baseRgb = hexToRgb(baseHex);
+  const lum = (0.299 * baseRgb[0] + 0.587 * baseRgb[1] + 0.114 * baseRgb[2]) / 255;
+
+  const lightCloud1: [number, number, number] = isDefault
+    ? [148, 154, 162]
+    : mixRgb(baseRgb, [240, 244, 248], lum > 0.65 ? 0.35 : 0.52);
+  const lightCloud2: [number, number, number] = isDefault
+    ? [105, 110, 118]
+    : mixRgb(baseRgb, [210, 215, 222], lum > 0.65 ? 0.2 : 0.35);
+  const darkCloud: [number, number, number] = isDefault
+    ? [8, 9, 11]
+    : mixRgb(baseRgb, [10, 12, 16], lum > 0.65 ? 0.45 : 0.65);
+  const veinRgb: [number, number, number] = isDefault
+    ? [195, 202, 210]
+    : lum > 0.68
+      ? mixRgb(baseRgb, [45, 48, 55], 0.45)
+      : mixRgb(baseRgb, [235, 240, 245], 0.68);
+  const brightGrain: [number, number, number] = isDefault
+    ? [215, 220, 226]
+    : mixRgb(baseRgb, [245, 248, 250], 0.72);
+  const midGrain: [number, number, number] = isDefault
+    ? [102, 108, 116]
+    : mixRgb(baseRgb, [180, 186, 194], 0.4);
+
   const diffCanvas = document.createElement("canvas");
   diffCanvas.width = 512;
   diffCanvas.height = 512;
   const ctx = diffCanvas.getContext("2d")!;
 
-  const roughCanvas = document.createElement("canvas");
-  roughCanvas.width = 512;
-  roughCanvas.height = 512;
-  const rCtx = roughCanvas.getContext("2d")!;
-
-  ctx.fillStyle = "#181a1d";
+  ctx.fillStyle = baseHex;
   ctx.fillRect(0, 0, 512, 512);
-  rCtx.fillStyle = "#1e1e1e";
-  rCtx.fillRect(0, 0, 512, 512);
 
   // Cloudy marble/granite mineral patches
   for (let i = 0; i < 190; i++) {
@@ -39,12 +84,12 @@ export function createGraniteTextures(): GraniteMaterials {
     ctx.rotate(angle);
     const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, rx);
     if (isLight) {
-      grad.addColorStop(0, "rgba(148, 154, 162, 0.17)");
-      grad.addColorStop(0.55, "rgba(105, 110, 118, 0.08)");
-      grad.addColorStop(1, "rgba(24, 26, 29, 0)");
+      grad.addColorStop(0, rgbaStr(lightCloud1, 0.17));
+      grad.addColorStop(0.55, rgbaStr(lightCloud2, 0.08));
+      grad.addColorStop(1, rgbaStr(baseRgb, 0));
     } else {
-      grad.addColorStop(0, "rgba(8, 9, 11, 0.34)");
-      grad.addColorStop(1, "rgba(24, 26, 29, 0)");
+      grad.addColorStop(0, rgbaStr(darkCloud, 0.34));
+      grad.addColorStop(1, rgbaStr(baseRgb, 0));
     }
     ctx.fillStyle = grad;
     ctx.scale(1, ry / rx);
@@ -54,7 +99,7 @@ export function createGraniteTextures(): GraniteMaterials {
     ctx.restore();
   }
 
-  // Prominent diagonal silver/white granite veining (matching front-left plinth & pillars)
+  // Prominent diagonal granite veining
   for (let v = 0; v < 28; v++) {
     ctx.beginPath();
     let vx = Math.random() * 512;
@@ -65,7 +110,7 @@ export function createGraniteTextures(): GraniteMaterials {
       vy -= 14 + (Math.random() - 0.4) * 24;
       ctx.lineTo(vx, vy);
     }
-    ctx.strokeStyle = `rgba(195, 202, 210, ${0.07 + Math.random() * 0.15})`;
+    ctx.strokeStyle = rgbaStr(veinRgb, 0.07 + Math.random() * 0.15);
     ctx.lineWidth = 1.2 + Math.random() * 4.2;
     ctx.stroke();
   }
@@ -76,35 +121,43 @@ export function createGraniteTextures(): GraniteMaterials {
     const sy = Math.random() * 512;
     const bright = Math.random();
     if (bright > 0.84) {
-      ctx.fillStyle = "rgba(215, 220, 226, 0.30)";
-      rCtx.fillStyle = "rgba(82, 82, 82, 0.28)";
+      ctx.fillStyle = rgbaStr(brightGrain, 0.3);
     } else if (bright > 0.48) {
-      ctx.fillStyle = "rgba(102, 108, 116, 0.24)";
-      rCtx.fillStyle = "rgba(42, 42, 42, 0.2)";
+      ctx.fillStyle = rgbaStr(midGrain, 0.24);
     } else {
-      ctx.fillStyle = "rgba(8, 9, 11, 0.38)";
-      rCtx.fillStyle = "rgba(18, 18, 18, 0.2)";
+      ctx.fillStyle = rgbaStr(darkCloud, 0.38);
     }
     const sz = 1 + Math.random() * 1.5;
     ctx.fillRect(sx, sy, sz, sz);
-    rCtx.fillRect(sx, sy, sz, sz);
   }
 
-  const polishedMap = new THREE.CanvasTexture(diffCanvas);
-  polishedMap.wrapS = polishedMap.wrapT = THREE.RepeatWrapping;
-  polishedMap.repeat.set(2, 2);
+  const map = new THREE.CanvasTexture(diffCanvas);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 2);
+  return map;
+}
 
-  const roughMap = new THREE.CanvasTexture(roughCanvas);
-  roughMap.wrapS = roughMap.wrapT = THREE.RepeatWrapping;
-  roughMap.repeat.set(2, 2);
+export function createSpeckledGraniteMap(
+  baseHex = "#5e6268"
+): THREE.CanvasTexture {
+  const isDefault = baseHex.toLowerCase() === "#5e6268";
+  const baseRgb = hexToRgb(baseHex);
+  const lightSpeck = isDefault
+    ? ([218, 222, 228] as [number, number, number])
+    : mixRgb(baseRgb, [245, 247, 250], 0.65);
+  const darkSpeck = isDefault
+    ? ([24, 26, 30] as [number, number, number])
+    : mixRgb(baseRgb, [18, 20, 24], 0.68);
+  const midSpeck = isDefault
+    ? ([130, 136, 144] as [number, number, number])
+    : mixRgb(baseRgb, [175, 180, 188], 0.35);
 
-  // 2. Speckled Salt-and-Pepper Grey Granite (Upper Pedestal, Bottom Plinth Trim, Steps & Pillar Caps)
   const trimCanvas = document.createElement("canvas");
   trimCanvas.width = 512;
   trimCanvas.height = 512;
   const tCtx = trimCanvas.getContext("2d")!;
 
-  tCtx.fillStyle = "#5e6268";
+  tCtx.fillStyle = baseHex;
   tCtx.fillRect(0, 0, 512, 512);
 
   for (let i = 0; i < 24000; i++) {
@@ -112,19 +165,52 @@ export function createGraniteTextures(): GraniteMaterials {
     const y = Math.random() * 512;
     const r = Math.random();
     if (r > 0.65) {
-      tCtx.fillStyle = "rgba(218, 222, 228, 0.55)";
+      tCtx.fillStyle = rgbaStr(lightSpeck, 0.55);
     } else if (r > 0.3) {
-      tCtx.fillStyle = "rgba(24, 26, 30, 0.58)";
+      tCtx.fillStyle = rgbaStr(darkSpeck, 0.58);
     } else {
-      tCtx.fillStyle = "rgba(130, 136, 144, 0.45)";
+      tCtx.fillStyle = rgbaStr(midSpeck, 0.45);
     }
     const sz = 1 + Math.random() * 2.2;
     tCtx.fillRect(x, y, sz, sz);
   }
 
-  const speckledMap = new THREE.CanvasTexture(trimCanvas);
-  speckledMap.wrapS = speckledMap.wrapT = THREE.RepeatWrapping;
-  speckledMap.repeat.set(3, 3);
+  const map = new THREE.CanvasTexture(trimCanvas);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 3);
+  return map;
+}
+
+export function createGraniteTextures(): GraniteMaterials {
+  const polishedMap = createPolishedGraniteDiffuseMap("#181a1d");
+
+  const roughCanvas = document.createElement("canvas");
+  roughCanvas.width = 512;
+  roughCanvas.height = 512;
+  const rCtx = roughCanvas.getContext("2d")!;
+  rCtx.fillStyle = "#1e1e1e";
+  rCtx.fillRect(0, 0, 512, 512);
+
+  for (let s = 0; s < 10000; s++) {
+    const sx = Math.random() * 512;
+    const sy = Math.random() * 512;
+    const bright = Math.random();
+    if (bright > 0.84) {
+      rCtx.fillStyle = "rgba(82, 82, 82, 0.28)";
+    } else if (bright > 0.48) {
+      rCtx.fillStyle = "rgba(42, 42, 42, 0.2)";
+    } else {
+      rCtx.fillStyle = "rgba(18, 18, 18, 0.2)";
+    }
+    const sz = 1 + Math.random() * 1.5;
+    rCtx.fillRect(sx, sy, sz, sz);
+  }
+
+  const roughMap = new THREE.CanvasTexture(roughCanvas);
+  roughMap.wrapS = roughMap.wrapT = THREE.RepeatWrapping;
+  roughMap.repeat.set(2, 2);
+
+  const speckledMap = createSpeckledGraniteMap("#5e6268");
 
   const polishedGraniteMat = new THREE.MeshStandardMaterial({
     map: polishedMap,
@@ -147,6 +233,9 @@ export function createGraniteTextures(): GraniteMaterials {
   });
 
   return {
+    polishedMap,
+    roughMap,
+    speckledMap,
     polishedGraniteMat,
     speckledGraniteMat,
     upperPedestalMat,
@@ -180,6 +269,7 @@ export interface PlaqueTextureOptions {
   fitMode?: FitMode;
   width?: number;
   height?: number;
+  accentColor?: string;
 }
 
 export function createPlaqueTexture({
@@ -189,6 +279,7 @@ export function createPlaqueTexture({
   fitMode = "cover",
   width = 768,
   height = 576,
+  accentColor = "#d4a63e",
 }: PlaqueTextureOptions = {}): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -263,9 +354,18 @@ export function createPlaqueTexture({
   }
 
   const goldGrad = ctx.createLinearGradient(0, 0, width, height);
-  goldGrad.addColorStop(0, "#f5de93");
-  goldGrad.addColorStop(0.5, "#d4a63e");
-  goldGrad.addColorStop(1, "#fae7a8");
+  if (accentColor.toLowerCase() === "#d4a63e") {
+    goldGrad.addColorStop(0, "#f5de93");
+    goldGrad.addColorStop(0.5, "#d4a63e");
+    goldGrad.addColorStop(1, "#fae7a8");
+  } else {
+    const base = hexToRgb(accentColor);
+    const stop0 = mixRgb(base, [255, 255, 255], 0.42);
+    const stop2 = mixRgb(base, [255, 255, 255], 0.56);
+    goldGrad.addColorStop(0, rgbaStr(stop0, 1));
+    goldGrad.addColorStop(0.5, accentColor);
+    goldGrad.addColorStop(1, rgbaStr(stop2, 1));
+  }
 
   // Outer stone bevel edge
   ctx.strokeStyle = "#757980";

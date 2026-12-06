@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  DEFAULT_MONUMENT_COLORS,
   INITIAL_PLAQUE_STATE,
   type CameraPresetKey,
+  type MonumentColorsMap,
+  type MonumentElementKey,
   type PlaqueKey,
   type PlaqueStateMap,
   type SceneMode,
@@ -19,6 +22,9 @@ export default function MemorialExperience() {
   const [autoOrbit, setAutoOrbit] = useState<boolean>(false);
   const [panelOpen, setPanelOpen] = useState<boolean>(false);
   const [plaques, setPlaques] = useState<PlaqueStateMap>(INITIAL_PLAQUE_STATE);
+  const [elementColors, setElementColors] = useState<MonumentColorsMap>(
+    DEFAULT_MONUMENT_COLORS
+  );
   const [highlightedPlaque, setHighlightedPlaque] = useState<PlaqueKey | null>(
     null
   );
@@ -108,6 +114,31 @@ export default function MemorialExperience() {
     }));
   }, []);
 
+  const handleChangeElementColor = useCallback(
+    (key: MonumentElementKey, color: string) => {
+      setElementColors((prev) => ({
+        ...prev,
+        [key]: color,
+      }));
+    },
+    []
+  );
+
+  const handleResetElementColor = useCallback((key: MonumentElementKey) => {
+    setElementColors((prev) => ({
+      ...prev,
+      [key]: DEFAULT_MONUMENT_COLORS[key],
+    }));
+  }, []);
+
+  const handleResetAllColors = useCallback(() => {
+    setElementColors({ ...DEFAULT_MONUMENT_COLORS });
+  }, []);
+
+  const handleApplyColorPreset = useCallback((colors: MonumentColorsMap) => {
+    setElementColors({ ...colors });
+  }, []);
+
   const handlePlaqueSelect = useCallback((key: PlaqueKey) => {
     setPanelOpen(true);
     setHighlightedPlaque(key);
@@ -133,6 +164,7 @@ export default function MemorialExperience() {
         sunAngle={sunAngle}
         autoOrbit={autoOrbit}
         plaques={plaques}
+        elementColors={elementColors}
         cameraRequest={cameraRequest}
         onPlaqueSelect={handlePlaqueSelect}
       />
@@ -151,6 +183,7 @@ export default function MemorialExperience() {
         mood={mood}
         sunAngle={sunAngle}
         plaques={plaques}
+        elementColors={elementColors}
         highlightedPlaque={highlightedPlaque}
         onClose={() => setPanelOpen(false)}
         onSelectMood={setMood}
@@ -159,6 +192,10 @@ export default function MemorialExperience() {
         onUploadPlaqueImage={handleUploadPlaqueImage}
         onRemovePlaqueImage={handleRemovePlaqueImage}
         onTogglePhotoFit={handleTogglePhotoFit}
+        onChangeElementColor={handleChangeElementColor}
+        onResetElementColor={handleResetElementColor}
+        onResetAllColors={handleResetAllColors}
+        onApplyColorPreset={handleApplyColorPreset}
       />
 
       <CameraDock
