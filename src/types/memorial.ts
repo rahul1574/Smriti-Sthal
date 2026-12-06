@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-export type SceneMode = "day" | "night";
+export type SceneMode = "day" | "sunset" | "overcast" | "monsoon" | "night";
 
 export type CameraPresetKey = "hero" | "front" | "plaques" | "aerial";
 
@@ -8,8 +8,36 @@ export type PlaqueKey = "name1" | "name2" | "photo";
 
 export type FitMode = "cover" | "contain";
 
+export type PlaqueFontKey =
+  | "playfair"
+  | "great-vibes"
+  | "noto-telugu"
+  | "noto-devanagari";
+
+export const PLAQUE_FONT_OPTIONS: { key: PlaqueFontKey; label: string }[] = [
+  { key: "playfair", label: "Playfair Serif" },
+  { key: "great-vibes", label: "Great Vibes Script" },
+  { key: "noto-telugu", label: "Noto Telugu (తెలుగు)" },
+  { key: "noto-devanagari", label: "Noto Devanagari (हिन्दी)" },
+];
+
+export interface OrnamentState {
+  garlands: boolean;
+  diyas: boolean;
+  incense: boolean;
+}
+
+export const INITIAL_ORNAMENT_STATE: OrnamentState = {
+  garlands: false,
+  diyas: false,
+  incense: false,
+};
+
 export interface PlaqueItemState {
   text: string;
+  dates: string;
+  epitaph: string;
+  font: PlaqueFontKey;
   image: HTMLImageElement | null;
   imagePreviewUrl: string | null;
   fit: FitMode;
@@ -372,6 +400,9 @@ export const CAMERA_PRESETS: Record<CameraPresetKey, CameraPreset> = {
 export const INITIAL_PLAQUE_STATE: PlaqueStateMap = {
   name1: {
     text: "Name",
+    dates: "",
+    epitaph: "",
+    font: "playfair",
     image: null,
     imagePreviewUrl: null,
     fit: "cover",
@@ -381,6 +412,9 @@ export const INITIAL_PLAQUE_STATE: PlaqueStateMap = {
   },
   name2: {
     text: "Name",
+    dates: "",
+    epitaph: "",
+    font: "playfair",
     image: null,
     imagePreviewUrl: null,
     fit: "cover",
@@ -390,6 +424,9 @@ export const INITIAL_PLAQUE_STATE: PlaqueStateMap = {
   },
   photo: {
     text: "photo",
+    dates: "",
+    epitaph: "",
+    font: "playfair",
     image: null,
     imagePreviewUrl: null,
     fit: "cover",

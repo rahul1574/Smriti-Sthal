@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { FitMode } from "@/types/memorial";
+import type { FitMode, PlaqueFontKey } from "@/types/memorial";
 
 export interface GraniteMaterials {
   polishedMap: THREE.CanvasTexture;
@@ -250,20 +250,67 @@ export function createGraniteTextures(): GraniteMaterials {
   };
 }
 
-function getPlayfairFontFamily(): string {
-  if (typeof window !== "undefined") {
-    const custom = getComputedStyle(document.documentElement)
-      .getPropertyValue("--font-playfair")
-      .trim();
-    if (custom) {
-      return `${custom}, "Playfair Display", Georgia, serif`;
+function readCssVar(name: string): string {
+  if (typeof window === "undefined") return "";
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim();
+}
+
+function getPlaqueFontSpec(
+  fontKey: PlaqueFontKey,
+  isCursive: boolean
+): { family: string; stylePrefix: string; scaleBoost: number } {
+  switch (fontKey) {
+    case "great-vibes": {
+      const custom = readCssVar("--font-great-vibes");
+      return {
+        family: custom
+          ? `${custom}, "Great Vibes", cursive`
+          : '"Great Vibes", cursive',
+        stylePrefix: "400",
+        scaleBoost: 1.22,
+      };
+    }
+    case "noto-telugu": {
+      const custom = readCssVar("--font-noto-telugu");
+      return {
+        family: custom
+          ? `${custom}, "Noto Sans Telugu", sans-serif`
+          : '"Noto Sans Telugu", sans-serif',
+        stylePrefix: "600",
+        scaleBoost: 0.9,
+      };
+    }
+    case "noto-devanagari": {
+      const custom = readCssVar("--font-noto-devanagari");
+      return {
+        family: custom
+          ? `${custom}, "Noto Sans Devanagari", sans-serif`
+          : '"Noto Sans Devanagari", sans-serif',
+        stylePrefix: "600",
+        scaleBoost: 0.92,
+      };
+    }
+    case "playfair":
+    default: {
+      const custom = readCssVar("--font-playfair");
+      return {
+        family: custom
+          ? `${custom}, "Playfair Display", Georgia, serif`
+          : '"Playfair Display", Georgia, serif',
+        stylePrefix: `${isCursive ? "italic " : ""}600`,
+        scaleBoost: 1.0,
+      };
     }
   }
-  return '"Playfair Display", Georgia, serif';
 }
 
 export interface PlaqueTextureOptions {
   text?: string;
+  dates?: string;
+  epitaph?: string;
+  font?: PlaqueFontKey;
   isCursive?: boolean;
   image?: HTMLImageElement | null;
   fitMode?: FitMode;
@@ -272,8 +319,33 @@ export interface PlaqueTextureOptions {
   accentColor?: string;
 }
 
+function wrapTextLines(
+  ctx: CanvasRenderingContext2D,
+  input: string,
+  maxWidth: number
+): string[] {
+  const words = input.trim().split(/\s+/);
+  if (words.length === 0 || (words.length === 1 && words[0] === "")) return [];
+  const lines: string[] = [];
+  let current = words[0];
+  for (let i = 1; i < words.length; i++) {
+    const candidate = `${current} ${words[i]}`;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  lines.push(current);
+  return lines.slice(0, 3);
+}
+
 export function createPlaqueTexture({
   text = "",
+  dates = "",
+  epitaph = "",
+  font = "playfair",
   isCursive = true,
   image = null,
   fitMode = "cover",
@@ -387,17 +459,103 @@ export function createPlaqueTexture({
     ctx.shadowOffsetX = 2;
     ctx.shadowOffsetY = 3;
 
-    const fontFamily = getPlayfairFontFamily();
-    let fontSize = isCursive
-      ? Math.round(height * 0.24)
-      : Math.round(height * 0.28);
-    ctx.font = `${isCursive ? "italic " : ""}600 ${fontSize}px ${fontFamily}`;
-    while (ctx.measureText(text).width > innerW * 0.88 && fontSize > 32) {
-      fontSize -= 4;
-      ctx.font = `${isCursive ? "italic " : ""}600 ${fontSize}px ${fontFamily}`;
-    }
+    const fontSpec = getPlaqueFontSpec(font, isCursive);
+    const secondaryFamily =
+      font === "great-vibes"
+        ? getPlaqueFontSpec("playfair", false).family
+        : fontSpec.family;
 
-    ctx.fillText(text || " ", width / 2, height * 0.51);
+    const mainLines = (text || " ")
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l, idx, arr) => l.length > 0 || arr.length === 1);
+    const cleanDates = dates.trim();
+    const cleanEpitaph = epitaph.trim();
+    const hasSecondary = Boolean(cleanDates || cleanEpitaph || mainLines.length > 1);
+
+    if (!hasSecondary) {
+      const singleLine = mainLines[0] || " ";
+      let fontSize = Math.round(
+        (isCursive ? height * 0.24 : height * 0.28) * fontSpec.scaleBoost
+      );
+      ctx.font = `${fontSpec.stylePrefix} ${fontSize}px ${fontSpec.family}`;
+      while (ctx.measureText(singleLine).width > innerW * 0.88 && fontSize > 26) {
+        fontSize -= 4;
+        ctx.font = `${fontSpec.stylePrefix} ${fontSize}px ${fontSpec.family}`;
+      }
+      ctx.fillText(singleLine, width / 2, height * 0.51);
+    } else {
+      const maxMainSize = Math.round(
+        height * (mainLines.length > 1 ? 0.145 : 0.185) * fontSpec.scaleBoost
+      );
+      let mainSize = maxMainSize;
+      ctx.font = `${fontSpec.stylePrefix} ${mainSize}px ${fontSpec.family}`;
+      const longestMain = mainLines.reduce(
+        (a, b) => (ctx.measureText(a).width > ctx.measureText(b).width ? a : b),
+        mainLines[0] || " "
+      );
+      while (
+        ctx.measureText(longestMain).width > innerW * 0.86 &&
+        mainSize > 24
+      ) {
+        mainSize -= 3;
+        ctx.font = `${fontSpec.stylePrefix} ${mainSize}px ${fontSpec.family}`;
+      }
+
+      const dateSize = Math.max(18, Math.round(height * 0.072));
+      const epitaphSize = Math.max(16, Math.round(height * 0.062));
+
+      ctx.font = `400 ${epitaphSize}px ${secondaryFamily}`;
+      const epitaphLines = cleanEpitaph
+        ? wrapTextLines(ctx, cleanEpitaph, innerW * 0.84)
+        : [];
+
+      const mainLineH = mainSize * 1.18;
+      const dateLineH = cleanDates ? dateSize * 1.35 : 0;
+      const epitaphLineH = epitaphLines.length > 0 ? epitaphSize * 1.28 : 0;
+      const dividerGap = cleanDates || epitaphLines.length > 0 ? height * 0.035 : 0;
+
+      const totalBlockH =
+        mainLines.length * mainLineH +
+        dividerGap +
+        dateLineH +
+        epitaphLines.length * epitaphLineH;
+
+      let cursorY = height / 2 - totalBlockH / 2 + mainLineH / 2;
+
+      ctx.font = `${fontSpec.stylePrefix} ${mainSize}px ${fontSpec.family}`;
+      mainLines.forEach((line) => {
+        ctx.fillText(line || " ", width / 2, cursorY);
+        cursorY += mainLineH;
+      });
+
+      if (cleanDates || epitaphLines.length > 0) {
+        const lineY = cursorY - mainLineH / 2 + dividerGap * 0.45;
+        ctx.save();
+        ctx.strokeStyle = goldGrad;
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = Math.max(2, Math.round(height * 0.004));
+        ctx.beginPath();
+        ctx.moveTo(width * 0.3, lineY);
+        ctx.lineTo(width * 0.7, lineY);
+        ctx.stroke();
+        ctx.restore();
+        cursorY += dividerGap;
+      }
+
+      if (cleanDates) {
+        ctx.font = `600 ${dateSize}px ${secondaryFamily}`;
+        ctx.fillText(cleanDates, width / 2, cursorY + dateLineH * 0.15);
+        cursorY += dateLineH;
+      }
+
+      if (epitaphLines.length > 0) {
+        ctx.font = `${font === "playfair" ? "italic " : ""}400 ${epitaphSize}px ${secondaryFamily}`;
+        epitaphLines.forEach((line, idx) => {
+          ctx.fillText(line, width / 2, cursorY + idx * epitaphLineH + epitaphSize * 0.25);
+        });
+      }
+    }
   }
 
   const tex = new THREE.CanvasTexture(canvas);

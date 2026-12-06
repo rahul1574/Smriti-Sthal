@@ -1,5 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Great_Vibes, Inter, Playfair_Display } from "next/font/google";
+import {
+  Great_Vibes,
+  Inter,
+  Noto_Sans_Devanagari,
+  Noto_Sans_Telugu,
+  Playfair_Display,
+} from "next/font/google";
 import "./globals.css";
 
 const inter = Inter({
@@ -19,6 +25,18 @@ const greatVibes = Great_Vibes({
   subsets: ["latin"],
   weight: ["400"],
   variable: "--font-great-vibes",
+});
+
+const notoTelugu = Noto_Sans_Telugu({
+  subsets: ["telugu"],
+  weight: ["400", "600"],
+  variable: "--font-noto-telugu",
+});
+
+const notoDevanagari = Noto_Sans_Devanagari({
+  subsets: ["devanagari"],
+  weight: ["400", "600"],
+  variable: "--font-noto-devanagari",
 });
 
 export const metadata: Metadata = {
@@ -41,7 +59,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${playfair.variable} ${greatVibes.variable}`}
+      className={`${inter.variable} ${playfair.variable} ${greatVibes.variable} ${notoTelugu.variable} ${notoDevanagari.variable}`}
     >
       <body className="antialiased">{children}</body>
     </html>

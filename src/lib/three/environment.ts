@@ -34,6 +34,7 @@ export interface EnvironmentBuildResult {
   roadLanternLight: THREE.PointLight;
   applyLightingMood: (mood: SceneMode) => void;
   updateSunPosition: (azimuthDeg: number, elevationDeg?: number) => void;
+  updateWeather: (delta: number, mood: SceneMode) => void;
   dispose: () => void;
 }
 
@@ -133,160 +134,7 @@ export function buildEnvironment(
   }
   scene.add(grassInstanced);
 
-  // --- Helper to Build Stylized 3D Villagers ---
-  interface PersonOptions {
-    x: number;
-    z: number;
-    rotY?: number;
-    seated?: boolean;
-    torsoColor?: number;
-    lowerColor?: number;
-    skinColor?: number;
-    headCoverColor?: number | null;
-    scale?: number;
-  }
-
-  function createPerson({
-    x,
-    z,
-    rotY = 0,
-    seated = false,
-    torsoColor = 0xd95b26,
-    lowerColor = 0x2e4a2b,
-    skinColor = 0x7c5038,
-    headCoverColor = null,
-    scale = 1.0,
-  }: PersonOptions) {
-    const pGroup = new THREE.Group();
-    const skinMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.75 })
-    );
-    const topMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: torsoColor, roughness: 0.8 })
-    );
-    const botMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: lowerColor, roughness: 0.82 })
-    );
-
-    if (seated) {
-      const torso = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.14, 0.17, 0.52, 10)),
-        topMat
-      );
-      torso.position.set(0, 0.74, -0.04);
-      torso.castShadow = true;
-      pGroup.add(torso);
-
-      const lap = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.32, 0.14, 0.34)),
-        botMat
-      );
-      lap.position.set(0, 0.52, 0.12);
-      lap.castShadow = true;
-      pGroup.add(lap);
-
-      const shins = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.28, 0.44, 0.14)),
-        botMat
-      );
-      shins.position.set(0, 0.25, 0.25);
-      shins.castShadow = true;
-      pGroup.add(shins);
-
-      const head = new THREE.Mesh(
-        trackGeo(new THREE.SphereGeometry(0.11, 12, 12)),
-        skinMat
-      );
-      head.position.set(0, 1.11, -0.02);
-      head.castShadow = true;
-      pGroup.add(head);
-
-      if (headCoverColor) {
-        const wrap = new THREE.Mesh(
-          trackGeo(
-            new THREE.SphereGeometry(
-              0.118,
-              12,
-              10,
-              0,
-              Math.PI * 2,
-              0,
-              Math.PI * 0.65
-            )
-          ),
-          trackMat(
-            new THREE.MeshStandardMaterial({
-              color: headCoverColor,
-              roughness: 0.85,
-            })
-          )
-        );
-        wrap.position.set(0, 1.12, -0.03);
-        pGroup.add(wrap);
-      }
-    } else {
-      const legGeo = trackGeo(new THREE.CylinderGeometry(0.065, 0.055, 0.78, 8));
-      const legL = new THREE.Mesh(legGeo, botMat);
-      legL.position.set(-0.08, 0.39, 0.04);
-      legL.rotation.x = 0.14;
-      legL.castShadow = true;
-      pGroup.add(legL);
-
-      const legR = new THREE.Mesh(legGeo, botMat);
-      legR.position.set(0.08, 0.39, -0.04);
-      legR.rotation.x = -0.14;
-      legR.castShadow = true;
-      pGroup.add(legR);
-
-      const torso = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(0.14, 0.16, 0.58, 10)),
-        topMat
-      );
-      torso.position.set(0, 1.04, 0);
-      torso.castShadow = true;
-      pGroup.add(torso);
-
-      const head = new THREE.Mesh(
-        trackGeo(new THREE.SphereGeometry(0.105, 12, 12)),
-        skinMat
-      );
-      head.position.set(0, 1.44, 0);
-      head.castShadow = true;
-      pGroup.add(head);
-
-      if (headCoverColor) {
-        const wrap = new THREE.Mesh(
-          trackGeo(
-            new THREE.SphereGeometry(
-              0.112,
-              12,
-              10,
-              0,
-              Math.PI * 2,
-              0,
-              Math.PI * 0.65
-            )
-          ),
-          trackMat(
-            new THREE.MeshStandardMaterial({
-              color: headCoverColor,
-              roughness: 0.85,
-            })
-          )
-        );
-        wrap.position.set(0, 1.45, -0.01);
-        pGroup.add(wrap);
-      }
-    }
-
-    pGroup.position.set(x, 0, z);
-    pGroup.rotation.y = rotY;
-    pGroup.scale.setScalar(scale);
-    scene.add(pGroup);
-    return pGroup;
-  }
-
-  // --- Concrete Village Bench + Two Seated Figures ---
+  // --- Concrete Village Bench ---
   const benchGroup = new THREE.Group();
   const concreteMat = trackMat(
     new THREE.MeshStandardMaterial({ color: 0xa2a19d, roughness: 0.85 })
@@ -319,101 +167,6 @@ export function buildEnvironment(
   benchGroup.position.set(6.2, 0, -1.0);
   benchGroup.rotation.y = -0.36;
   scene.add(benchGroup);
-
-  createPerson({
-    x: 5.75,
-    z: -0.78,
-    rotY: -0.36,
-    seated: true,
-    torsoColor: 0xd96b27,
-    lowerColor: 0x3b6334,
-    headCoverColor: 0xd96b27,
-  });
-  createPerson({
-    x: 6.72,
-    z: -1.16,
-    rotY: -0.36,
-    seated: true,
-    torsoColor: 0xeceae4,
-    lowerColor: 0xe2dfd7,
-    headCoverColor: 0xf5f5f5,
-  });
-
-  // Walking Villagers on Dirt Road
-  createPerson({
-    x: -5.6,
-    z: -3.2,
-    rotY: 0.4,
-    seated: false,
-    torsoColor: 0xd14324,
-    lowerColor: 0xc96f28,
-    headCoverColor: 0xd14324,
-  });
-  createPerson({
-    x: -4.4,
-    z: -3.4,
-    rotY: 0.3,
-    seated: false,
-    torsoColor: 0x6a6e75,
-    lowerColor: 0x26292e,
-  });
-  createPerson({
-    x: 1.5,
-    z: -5.2,
-    rotY: 0.2,
-    seated: false,
-    torsoColor: 0xe8e5de,
-    lowerColor: 0xdedbd2,
-    headCoverColor: 0xf0ede6,
-  });
-  createPerson({
-    x: 2.1,
-    z: -5.5,
-    rotY: 0.2,
-    seated: false,
-    torsoColor: 0xb85a3a,
-    lowerColor: 0x2c3540,
-    scale: 0.74,
-  });
-
-  // --- Grazing Cattle in Distant Fields ---
-  const cowBodyGeo = trackGeo(new THREE.BoxGeometry(0.45, 0.52, 0.95));
-  const cowHeadGeo = trackGeo(new THREE.BoxGeometry(0.28, 0.28, 0.34));
-  const cowLegGeo = trackGeo(new THREE.CylinderGeometry(0.05, 0.04, 0.46, 6));
-
-  function createCow(x: number, z: number, rotY: number, colorHex: number) {
-    const cow = new THREE.Group();
-    const mat = trackMat(
-      new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.85 })
-    );
-    const body = new THREE.Mesh(cowBodyGeo, mat);
-    body.position.y = 0.68;
-    body.castShadow = true;
-    cow.add(body);
-
-    const head = new THREE.Mesh(cowHeadGeo, mat);
-    head.position.set(0, 0.56, 0.56);
-    head.rotation.x = 0.45;
-    cow.add(head);
-
-    [
-      [-0.14, 0.32],
-      [0.14, 0.32],
-      [-0.14, -0.32],
-      [0.14, -0.32],
-    ].forEach(([lx, lz]) => {
-      const leg = new THREE.Mesh(cowLegGeo, mat);
-      leg.position.set(lx, 0.23, lz);
-      cow.add(leg);
-    });
-    cow.position.set(x, 0, z);
-    cow.rotation.y = rotY;
-    scene.add(cow);
-  }
-  createCow(0.8, -11.5, 1.3, 0x1e1d1c);
-  createCow(1.9, -11.8, 1.7, 0x262422);
-  createCow(3.4, -10.4, -1.2, 0x8f5634);
-  createCow(6.8, -11.2, 1.5, 0xd8cfc2);
 
   // --- Rural Trees & Tall Right-Side Palm Tree ---
   const trunkMat = trackMat(
@@ -579,6 +332,36 @@ export function buildEnvironment(
   );
   const dustMotes = new THREE.Points(moteGeo, moteMat);
   scene.add(dustMotes);
+
+  // --- Monsoon Rain Streak System ---
+  const rainCount = 1400;
+  const rainPositions = new Float32Array(rainCount * 6);
+  const rainSpeeds = new Float32Array(rainCount);
+  for (let i = 0; i < rainCount; i++) {
+    const rx = (Math.random() - 0.5) * 32;
+    const ry = Math.random() * 14 + 0.5;
+    const rz = (Math.random() - 0.5) * 32;
+    const len = 0.42 + Math.random() * 0.25;
+    rainPositions[i * 6] = rx;
+    rainPositions[i * 6 + 1] = ry;
+    rainPositions[i * 6 + 2] = rz;
+    rainPositions[i * 6 + 3] = rx - 0.08;
+    rainPositions[i * 6 + 4] = ry - len;
+    rainPositions[i * 6 + 5] = rz + 0.03;
+    rainSpeeds[i] = 14 + Math.random() * 6;
+  }
+  const rainGeo = trackGeo(new THREE.BufferGeometry());
+  rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPositions, 3));
+  const rainMat = trackMat(
+    new THREE.LineBasicMaterial({
+      color: 0xc8daf0,
+      transparent: true,
+      opacity: 0.38,
+    })
+  );
+  const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+  rainLines.visible = false;
+  scene.add(rainLines);
 
   // --- Sky Dome, Starfield, Moon & Day/Night Lighting ---
   const skyGeo = trackGeo(new THREE.SphereGeometry(115, 32, 20));
@@ -774,6 +557,11 @@ export function buildEnvironment(
   }
 
   function applyLightingMood(mood: SceneMode) {
+    // Reset ground wetness defaults
+    groundMat.roughness = 0.92;
+    groundMat.color.setHex(0xffffff);
+    rainLines.visible = false;
+
     if (mood === "day") {
       updateSkyGradient("#8fb2d4", "#dce2e6", "#eae6dc");
       scene.fog = new THREE.FogExp2(0xe2ddd2, 0.0072);
@@ -794,6 +582,68 @@ export function buildEnvironment(
       moteMat.color.set("#fff2cc");
       moteMat.size = 0.055;
       moteMat.opacity = 0.65;
+    } else if (mood === "sunset") {
+      updateSkyGradient("#2f264f", "#c9694b", "#f2b26b");
+      scene.fog = new THREE.FogExp2(0xd99b70, 0.0095);
+      sunLight.color.set("#ff9b42");
+      sunLight.intensity = 2.15;
+      hemiLight.color.set("#ffd1a6");
+      hemiLight.groundColor.set("#594338");
+      hemiLight.intensity = 0.62;
+      rimLight.color.set("#ffbe85");
+      rimLight.intensity = 0.55;
+      renderer.toneMappingExposure = 1.05;
+
+      nightLightsGroup.visible = false;
+      starMat.opacity = 0.14;
+      moonMat.opacity = 0.0;
+      houseWindowMat.emissiveIntensity = 0.75;
+
+      moteMat.color.set("#ffd98e");
+      moteMat.size = 0.065;
+      moteMat.opacity = 0.78;
+    } else if (mood === "overcast") {
+      updateSkyGradient("#6e7885", "#9ea7b2", "#c2c8cf");
+      scene.fog = new THREE.FogExp2(0xb8bfc7, 0.011);
+      sunLight.color.set("#edf2f7");
+      sunLight.intensity = 0.72;
+      hemiLight.color.set("#dce4ed");
+      hemiLight.groundColor.set("#6b6b64");
+      hemiLight.intensity = 1.05;
+      rimLight.color.set("#cbd5e1");
+      rimLight.intensity = 0.35;
+      renderer.toneMappingExposure = 1.0;
+
+      nightLightsGroup.visible = false;
+      starMat.opacity = 0.0;
+      moonMat.opacity = 0.0;
+      houseWindowMat.emissiveIntensity = 0.0;
+
+      moteMat.color.set("#e2e8f0");
+      moteMat.size = 0.04;
+      moteMat.opacity = 0.25;
+    } else if (mood === "monsoon") {
+      updateSkyGradient("#283240", "#445263", "#5f6e80");
+      scene.fog = new THREE.FogExp2(0x526070, 0.016);
+      sunLight.color.set("#b8cde0");
+      sunLight.intensity = 0.58;
+      hemiLight.color.set("#9cb0c7");
+      hemiLight.groundColor.set("#3f453d");
+      hemiLight.intensity = 0.92;
+      rimLight.color.set("#8da9c4");
+      rimLight.intensity = 0.42;
+      renderer.toneMappingExposure = 0.98;
+
+      groundMat.roughness = 0.32;
+      groundMat.color.setHex(0xbcc4c9);
+      rainLines.visible = true;
+
+      nightLightsGroup.visible = true;
+      starMat.opacity = 0.0;
+      moonMat.opacity = 0.0;
+      houseWindowMat.emissiveIntensity = 1.1;
+
+      moteMat.opacity = 0.0;
     } else {
       updateSkyGradient("#070b19", "#111b36", "#1b2744");
       scene.fog = new THREE.FogExp2(0x0e1528, 0.011);
@@ -817,6 +667,31 @@ export function buildEnvironment(
     }
   }
 
+  function updateWeather(delta: number, mood: SceneMode) {
+    if (mood !== "monsoon") return;
+    const posAttr = rainGeo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < rainCount; i++) {
+      const speed = rainSpeeds[i];
+      const dy = speed * delta;
+      const dx = -speed * 0.14 * delta;
+      let y1 = posAttr.getY(i * 2) - dy;
+      let y2 = posAttr.getY(i * 2 + 1) - dy;
+      let x1 = posAttr.getX(i * 2) + dx;
+      let x2 = posAttr.getX(i * 2 + 1) + dx;
+
+      if (y1 < 0) {
+        const len = y1 - y2;
+        x1 = (Math.random() - 0.5) * 32;
+        y1 = 13.5 + Math.random() * 2;
+        x2 = x1 - 0.08;
+        y2 = y1 - len;
+      }
+      posAttr.setXY(i * 2, x1, y1);
+      posAttr.setXY(i * 2 + 1, x2, y2);
+    }
+    posAttr.needsUpdate = true;
+  }
+
   return {
     grassInstanced,
     grassData,
@@ -828,6 +703,7 @@ export function buildEnvironment(
     roadLanternLight,
     applyLightingMood,
     updateSunPosition,
+    updateWeather,
     dispose: () => {
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
