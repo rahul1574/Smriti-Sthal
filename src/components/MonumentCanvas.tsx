@@ -9,6 +9,7 @@ import {
   type CameraPresetKey,
   type MonumentColorsMap,
   type MonumentElementKey,
+  type OrnamentState,
   type PlaqueKey,
   type PlaqueStateMap,
   type SceneMode,
@@ -31,8 +32,10 @@ interface MonumentCanvasProps {
   autoOrbit: boolean;
   plaques: PlaqueStateMap;
   elementColors: MonumentColorsMap;
+  ornaments: OrnamentState;
   cameraRequest: CameraRequest;
   onPlaqueSelect: (key: PlaqueKey) => void;
+  onRegisterSnapshot?: (fn: (() => string | null) | null) => void;
 }
 
 interface CameraTransition {
@@ -49,8 +52,10 @@ export default function MonumentCanvas({
   autoOrbit,
   plaques,
   elementColors,
+  ornaments,
   cameraRequest,
   onPlaqueSelect,
+  onRegisterSnapshot,
 }: MonumentCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -60,13 +65,16 @@ export default function MonumentCanvas({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
 
   const moodRef = useRef<SceneMode>(mood);
+  const latestSunAngleRef = useRef<number>(sunAngle);
   const autoOrbitRef = useRef<boolean>(autoOrbit);
   const camTransitionRef = useRef<CameraTransition | null>(null);
   const onPlaqueSelectRef = useRef(onPlaqueSelect);
+  const onRegisterSnapshotRef = useRef(onRegisterSnapshot);
   const prevPlaquesRef = useRef<PlaqueStateMap | null>(null);
   const latestPlaquesRef = useRef<PlaqueStateMap>(plaques);
   const prevColorsRef = useRef<MonumentColorsMap | null>(null);
   const latestColorsRef = useRef<MonumentColorsMap>(elementColors);
+  const latestOrnamentsRef = useRef<OrnamentState>(ornaments);
   const colorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingColorKeysRef = useRef<Set<MonumentElementKey>>(new Set());
 
@@ -75,8 +83,16 @@ export default function MonumentCanvas({
   }, [onPlaqueSelect]);
 
   useEffect(() => {
+    onRegisterSnapshotRef.current = onRegisterSnapshot;
+  }, [onRegisterSnapshot]);
+
+  useEffect(() => {
     latestPlaquesRef.current = plaques;
   }, [plaques]);
+
+  useEffect(() => {
+    latestOrnamentsRef.current = ornaments;
+  }, [ornaments]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -143,8 +159,18 @@ export default function MonumentCanvas({
     const env = buildEnvironment(scene, renderer);
     envRef.current = env;
 
-    env.updateSunPosition(sunAngle, 38);
+    env.updateSunPosition(
+      latestSunAngleRef.current,
+      moodRef.current === "sunset" ? 16 : 38
+    );
     env.applyLightingMood(moodRef.current);
+    monument.setWetness(moodRef.current === "monsoon");
+    monument.setOrnaments(latestOrnamentsRef.current);
+
+    onRegisterSnapshotRef.current?.(() => {
+      renderer.render(scene, camera);
+      return renderer.domElement.toDataURL("image/png");
+    });
 
     // Sync initial plaques & element colors & refresh once Google Fonts finish loading
     const keys: PlaqueKey[] = ["name1", "name2", "photo"];
@@ -307,6 +333,9 @@ export default function MonumentCanvas({
         env.roadLanternLight.intensity = 2.1 + Math.sin(elapsed * 7.0) * 0.15;
       }
 
+      monument.updateOrnaments(delta, elapsed);
+      env.updateWeather(delta, moodRef.current);
+
       controls.update();
       renderer.render(scene, camera);
     };
@@ -315,6 +344,7 @@ export default function MonumentCanvas({
 
     return () => {
       disposed = true;
+      onRegisterSnapshotRef.current?.(null);
       if (colorTimerRef.current) {
         clearTimeout(colorTimerRef.current);
         colorTimerRef.current = null;
@@ -340,19 +370,32 @@ export default function MonumentCanvas({
       controlsRef.current = null;
       cameraRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Sync lighting mood
+  // Sync lighting mood & wetness
   useEffect(() => {
     moodRef.current = mood;
     envRef.current?.applyLightingMood(mood);
+    envRef.current?.updateSunPosition(
+      latestSunAngleRef.current,
+      mood === "sunset" ? 16 : 38
+    );
+    monumentRef.current?.setWetness(mood === "monsoon");
   }, [mood]);
 
   // Sync sun / moon azimuth angle
   useEffect(() => {
-    envRef.current?.updateSunPosition(sunAngle, 38);
+    latestSunAngleRef.current = sunAngle;
+    envRef.current?.updateSunPosition(
+      sunAngle,
+      moodRef.current === "sunset" ? 16 : 38
+    );
   }, [sunAngle]);
+
+  // Sync 3D ornaments (garlands, diyas, incense)
+  useEffect(() => {
+    monumentRef.current?.setOrnaments(ornaments);
+  }, [ornaments]);
 
   // Sync auto-orbit preference
   useEffect(() => {
@@ -375,6 +418,9 @@ export default function MonumentCanvas({
       if (
         !prevItem ||
         prevItem.text !== currItem.text ||
+        prevItem.dates !== currItem.dates ||
+        prevItem.epitaph !== currItem.epitaph ||
+        prevItem.font !== currItem.font ||
         prevItem.image !== currItem.image ||
         prevItem.fit !== currItem.fit
       ) {

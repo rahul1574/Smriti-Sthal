@@ -5,9 +5,12 @@ import {
   DEFAULT_MONUMENT_COLORS,
   MONUMENT_COLOR_PRESETS,
   MONUMENT_ELEMENT_LIST,
+  PLAQUE_FONT_OPTIONS,
   type MonumentColorsMap,
   type MonumentElementGroup,
   type MonumentElementKey,
+  type OrnamentState,
+  type PlaqueFontKey,
   type PlaqueKey,
   type PlaqueStateMap,
   type SceneMode,
@@ -21,18 +24,26 @@ interface SettingsPanelProps {
   sunAngle: number;
   plaques: PlaqueStateMap;
   elementColors: MonumentColorsMap;
+  ornaments: OrnamentState;
+  copiedLink: boolean;
   highlightedPlaque: PlaqueKey | null;
   onClose: () => void;
   onSelectMood: (mood: SceneMode) => void;
   onChangeSunAngle: (angle: number) => void;
   onChangePlaqueText: (key: PlaqueKey, text: string) => void;
+  onChangePlaqueDates: (key: PlaqueKey, dates: string) => void;
+  onChangePlaqueEpitaph: (key: PlaqueKey, epitaph: string) => void;
+  onChangePlaqueFont: (key: PlaqueKey, font: PlaqueFontKey) => void;
   onUploadPlaqueImage: (key: PlaqueKey, file: File) => void;
   onRemovePlaqueImage: (key: PlaqueKey) => void;
   onTogglePhotoFit: () => void;
+  onToggleOrnament: (key: keyof OrnamentState) => void;
   onChangeElementColor: (key: MonumentElementKey, color: string) => void;
   onResetElementColor: (key: MonumentElementKey) => void;
   onResetAllColors: () => void;
   onApplyColorPreset: (colors: MonumentColorsMap) => void;
+  onDownloadSnapshot: () => void;
+  onCopyShareLink: () => void;
 }
 
 export default function SettingsPanel({
@@ -41,18 +52,26 @@ export default function SettingsPanel({
   sunAngle,
   plaques,
   elementColors,
+  ornaments,
+  copiedLink,
   highlightedPlaque,
   onClose,
   onSelectMood,
   onChangeSunAngle,
   onChangePlaqueText,
+  onChangePlaqueDates,
+  onChangePlaqueEpitaph,
+  onChangePlaqueFont,
   onUploadPlaqueImage,
   onRemovePlaqueImage,
   onTogglePhotoFit,
+  onToggleOrnament,
   onChangeElementColor,
   onResetElementColor,
   onResetAllColors,
   onApplyColorPreset,
+  onDownloadSnapshot,
+  onCopyShareLink,
 }: SettingsPanelProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("scene");
 
@@ -203,42 +222,46 @@ export default function SettingsPanel({
         <div className="flex-1 overflow-y-auto px-5 py-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:pb-5 space-y-5 scrollbar-thin scrollbar-thumb-white/15 scrollbar-track-transparent">
           {activeTab === "scene" ? (
             <>
-          {/* Section 1: Atmosphere & Lighting */}
+          {/* Section 1: Atmosphere & Weather */}
           <section className="space-y-3.5">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-widest text-stone-400">
-                Atmosphere
+                Weather &amp; Time of Day
               </span>
-              <span className="text-[11px] text-amber-300/80 font-medium">
-                {mood === "day" ? "Daylight" : "Moonlit"}
+              <span className="text-[11px] text-amber-300/80 font-medium capitalize">
+                {mood === "sunset"
+                  ? "Golden Hour"
+                  : mood === "monsoon"
+                    ? "Monsoon Rain"
+                    : mood}
               </span>
             </div>
 
-            {/* Segmented Mode Control */}
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-black/50 ring-1 ring-white/10">
-              <button
-                type="button"
-                onClick={() => onSelectMood("day")}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${mood === "day"
-                    ? "bg-gradient-to-b from-amber-400/25 to-amber-500/15 text-amber-200 ring-1 ring-amber-400/50 shadow-sm"
-                    : "text-stone-400 hover:text-stone-200 hover:bg-white/5"
+            {/* 5-Preset Weather & Lighting Grid */}
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/50 ring-1 ring-white/10">
+              {(
+                [
+                  { id: "day", icon: "☀️", label: "Day" },
+                  { id: "sunset", icon: "🌅", label: "Sunset" },
+                  { id: "overcast", icon: "☁️", label: "Overcast" },
+                  { id: "monsoon", icon: "🌧️", label: "Monsoon" },
+                  { id: "night", icon: "🌙", label: "Night" },
+                ] as { id: SceneMode; icon: string; label: string }[]
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onSelectMood(opt.id)}
+                  className={`py-2 px-2 rounded-lg text-[11px] font-semibold transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                    mood === opt.id
+                      ? "bg-gradient-to-b from-amber-400/25 to-amber-500/15 text-amber-200 ring-1 ring-amber-400/50 shadow-sm"
+                      : "text-stone-400 hover:text-stone-200 hover:bg-white/5"
                   }`}
-              >
-                <span aria-hidden="true">☀️</span>
-                <span>Day View</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onSelectMood("night")}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${mood === "night"
-                    ? "bg-gradient-to-b from-amber-400/25 to-amber-500/15 text-amber-200 ring-1 ring-amber-400/50 shadow-sm"
-                    : "text-stone-400 hover:text-stone-200 hover:bg-white/5"
-                  }`}
-              >
-                <span aria-hidden="true">🌙</span>
-                <span>Night View</span>
-              </button>
+                >
+                  <span aria-hidden="true">{opt.icon}</span>
+                  <span>{opt.label}</span>
+                </button>
+              ))}
             </div>
 
             {/* Azimuth Slider Card */}
@@ -248,7 +271,7 @@ export default function SettingsPanel({
                   htmlFor="azimuth-slider"
                   className="text-xs font-medium text-stone-300"
                 >
-                  {mood === "day" ? "Sun Azimuth" : "Moon Azimuth"}
+                  {mood === "night" ? "Moon Azimuth" : "Sun Azimuth"}
                 </label>
                 <span className="tabular-nums text-[11px] font-semibold text-amber-300 bg-amber-400/10 ring-1 ring-amber-400/25 px-2 py-0.5 rounded-md">
                   {sunAngle}°
@@ -268,6 +291,49 @@ export default function SettingsPanel({
                 <span>Zenith</span>
                 <span>West (170°)</span>
               </div>
+            </div>
+          </section>
+
+          <hr className="border-white/10" />
+
+          {/* Section 1.5: 3D Tribute Ornaments */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-widest text-amber-300/90">
+                3D Tributes &amp; Ornaments
+              </span>
+              <span className="text-[11px] text-stone-400">
+                Toggle elements
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  { key: "garlands", icon: "🌼", label: "Garlands" },
+                  { key: "diyas", icon: "🪔", label: "Oil Diyas" },
+                  { key: "incense", icon: "🔥", label: "Incense" },
+                ] as { key: keyof OrnamentState; icon: string; label: string }[]
+              ).map((item) => {
+                const active = ornaments[item.key];
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onToggleOrnament(item.key)}
+                    className={`rounded-xl py-2.5 px-2 text-xs font-semibold transition-all cursor-pointer flex flex-col items-center justify-center gap-1 ${
+                      active
+                        ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/65 shadow-sm"
+                        : "bg-white/[0.035] hover:bg-white/[0.06] text-stone-300 ring-1 ring-white/10"
+                    }`}
+                  >
+                    <span aria-hidden="true" className="text-base leading-none">
+                      {item.icon}
+                    </span>
+                    <span className="text-[11px]">{item.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </section>
 
@@ -347,8 +413,49 @@ export default function SettingsPanel({
                             onChangePlaqueText(key, e.target.value)
                           }
                           placeholder="Name (EN / తెలుగు / हिन्दी)"
-                          maxLength={24}
+                          maxLength={36}
                           className="w-full bg-black/60 ring-1 ring-white/12 focus:ring-2 focus:ring-amber-400/70 rounded-xl px-3 py-1.5 text-xs text-amber-100 placeholder:text-stone-500 focus:outline-none transition"
+                        />
+
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <input
+                            type="text"
+                            value={item.dates}
+                            onChange={(e) =>
+                              onChangePlaqueDates(key, e.target.value)
+                            }
+                            placeholder="Dates (e.g. 1945–2024)"
+                            maxLength={28}
+                            className="w-full bg-black/60 ring-1 ring-white/12 focus:ring-2 focus:ring-amber-400/70 rounded-lg px-2.5 py-1 text-[11px] text-amber-100 placeholder:text-stone-500 focus:outline-none transition"
+                          />
+                          <select
+                            value={item.font}
+                            onChange={(e) =>
+                              onChangePlaqueFont(
+                                key,
+                                e.target.value as PlaqueFontKey
+                              )
+                            }
+                            aria-label={`Font for ${title}`}
+                            className="w-full bg-black/70 ring-1 ring-white/12 focus:ring-2 focus:ring-amber-400/70 rounded-lg px-2 py-1 text-[11px] text-stone-200 focus:outline-none cursor-pointer"
+                          >
+                            {PLAQUE_FONT_OPTIONS.map((f) => (
+                              <option key={f.key} value={f.key}>
+                                {f.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <input
+                          type="text"
+                          value={item.epitaph}
+                          onChange={(e) =>
+                            onChangePlaqueEpitaph(key, e.target.value)
+                          }
+                          placeholder="Epitaph / blessing line..."
+                          maxLength={56}
+                          className="w-full bg-black/60 ring-1 ring-white/12 focus:ring-2 focus:ring-amber-400/70 rounded-lg px-2.5 py-1 text-[11px] text-stone-200 placeholder:text-stone-500 focus:outline-none transition"
                         />
 
                         <label className="flex items-center justify-center gap-1.5 w-full py-1.5 px-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 active:scale-[0.99] ring-1 ring-amber-400/35 text-amber-200 text-[11px] font-medium cursor-pointer transition">
@@ -477,12 +584,87 @@ export default function SettingsPanel({
                         onChangePlaqueText("photo", e.target.value)
                       }
                       placeholder="Or enter plaque caption..."
-                      maxLength={24}
+                      maxLength={36}
                       className="w-full bg-black/60 ring-1 ring-white/12 focus:ring-2 focus:ring-emerald-400/70 rounded-xl px-3 py-1.5 text-xs text-stone-100 placeholder:text-stone-500 focus:outline-none transition"
+                    />
+
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="text"
+                        value={plaques.photo.dates}
+                        onChange={(e) =>
+                          onChangePlaqueDates("photo", e.target.value)
+                        }
+                        placeholder="Dates (1945–2024)"
+                        maxLength={28}
+                        className="w-full bg-black/60 ring-1 ring-white/12 focus:ring-2 focus:ring-emerald-400/70 rounded-lg px-2.5 py-1 text-[11px] text-stone-100 placeholder:text-stone-500 focus:outline-none transition"
+                      />
+                      <select
+                        value={plaques.photo.font}
+                        onChange={(e) =>
+                          onChangePlaqueFont(
+                            "photo",
+                            e.target.value as PlaqueFontKey
+                          )
+                        }
+                        aria-label="Font for Center Photo Plaque"
+                        className="w-full bg-black/70 ring-1 ring-white/12 focus:ring-2 focus:ring-emerald-400/70 rounded-lg px-2 py-1 text-[11px] text-stone-200 focus:outline-none cursor-pointer"
+                      >
+                        {PLAQUE_FONT_OPTIONS.map((f) => (
+                          <option key={f.key} value={f.key}>
+                            {f.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={plaques.photo.epitaph}
+                      onChange={(e) =>
+                        onChangePlaqueEpitaph("photo", e.target.value)
+                      }
+                      placeholder="Epitaph / tribute line..."
+                      maxLength={56}
+                      className="w-full bg-black/60 ring-1 ring-white/12 focus:ring-2 focus:ring-emerald-400/70 rounded-lg px-2.5 py-1 text-[11px] text-stone-200 placeholder:text-stone-500 focus:outline-none transition"
                     />
                   </div>
                 </div>
               </div>
+            </div>
+          </section>
+
+          <hr className="border-white/10" />
+
+          {/* Section 3: Save, Share & Snapshot Export */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-widest text-stone-400">
+                Save &amp; Export
+              </span>
+              <span className="text-[10px] text-stone-500">
+                Auto-saved locally
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onCopyShareLink}
+                className={`py-2 px-3 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5 ring-1 ${
+                  copiedLink
+                    ? "bg-emerald-500/20 text-emerald-200 ring-emerald-400/50"
+                    : "bg-white/8 hover:bg-white/14 text-stone-200 ring-white/15"
+                }`}
+              >
+                <span>{copiedLink ? "✓ Link Copied" : "🔗 Copy Share Link"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onDownloadSnapshot}
+                className="py-2 px-3 rounded-xl text-xs font-semibold transition cursor-pointer flex items-center justify-center gap-1.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 ring-1 ring-amber-400/45"
+              >
+                <span>📸 Download PNG</span>
+              </button>
             </div>
           </section>
             </>
