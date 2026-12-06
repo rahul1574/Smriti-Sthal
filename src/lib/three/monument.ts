@@ -213,33 +213,10 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
     new THREE.BoxGeometry(pillarWidth, pillarHeight, pillarDepth)
   );
 
-  // Left Pillar + Base Plinth Collar + Carved Crenellated Crown
-  const leftPillarX = tier2X - 0.54;
-  const leftCollar = new THREE.Mesh(collarGeo, leftPillarMat);
-  leftCollar.position.set(leftPillarX, tier2TopY + 0.04, pillarZ);
-  monumentGroup.add(leftCollar);
-
-  const leftPillarMesh = new THREE.Mesh(pillarGeo, leftPillarMat);
-  leftPillarMesh.position.set(
-    leftPillarX,
-    tier2TopY + pillarHeight / 2,
-    pillarZ
+  // Shared helper to build the carved 5-point crenellated crown molding
+  const crownBaseGeo = trackGeo(
+    new THREE.BoxGeometry(pillarWidth + 0.04, 0.11, pillarDepth + 0.04)
   );
-  leftPillarMesh.castShadow = true;
-  leftPillarMesh.receiveShadow = true;
-  monumentGroup.add(leftPillarMesh);
-
-  // Carved 5-point crenellated crown molding in speckled grey granite
-  const crownGroup = new THREE.Group();
-  const crownBase = new THREE.Mesh(
-    trackGeo(
-      new THREE.BoxGeometry(pillarWidth + 0.04, 0.11, pillarDepth + 0.04)
-    ),
-    leftCrownMat
-  );
-  crownBase.position.y = 0.055;
-  crownGroup.add(crownBase);
-
   const toothGeo = trackGeo(new THREE.ConeGeometry(0.082, 0.16, 4));
   const toothPositions: [number, number, number][] = [
     [-0.31, 0.18, 0.28],
@@ -259,17 +236,43 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
     [0.33, 0.18, 0],
     [0.33, 0.18, 0.14],
   ];
-  toothPositions.forEach(([tx, ty, tz]) => {
-    const tooth = new THREE.Mesh(toothGeo, leftCrownMat);
-    tooth.position.set(tx, ty, tz);
-    tooth.rotation.y = Math.PI / 4;
-    tooth.castShadow = true;
-    crownGroup.add(tooth);
-  });
-  crownGroup.position.set(leftPillarX, tier2TopY + pillarHeight, pillarZ);
-  monumentGroup.add(crownGroup);
 
-  // Right Pillar + Base Plinth Collar + Flat Beveled Speckled Granite Cap
+  function addCrenellatedCrown(xPos: number, mat: THREE.MeshStandardMaterial) {
+    const crownGroup = new THREE.Group();
+    const crownBase = new THREE.Mesh(crownBaseGeo, mat);
+    crownBase.position.y = 0.055;
+    crownGroup.add(crownBase);
+
+    toothPositions.forEach(([tx, ty, tz]) => {
+      const tooth = new THREE.Mesh(toothGeo, mat);
+      tooth.position.set(tx, ty, tz);
+      tooth.rotation.y = Math.PI / 4;
+      tooth.castShadow = true;
+      crownGroup.add(tooth);
+    });
+    crownGroup.position.set(xPos, tier2TopY + pillarHeight, pillarZ);
+    monumentGroup.add(crownGroup);
+  }
+
+  // Left Pillar + Base Plinth Collar + Carved Crenellated Crown
+  const leftPillarX = tier2X - 0.54;
+  const leftCollar = new THREE.Mesh(collarGeo, leftPillarMat);
+  leftCollar.position.set(leftPillarX, tier2TopY + 0.04, pillarZ);
+  monumentGroup.add(leftCollar);
+
+  const leftPillarMesh = new THREE.Mesh(pillarGeo, leftPillarMat);
+  leftPillarMesh.position.set(
+    leftPillarX,
+    tier2TopY + pillarHeight / 2,
+    pillarZ
+  );
+  leftPillarMesh.castShadow = true;
+  leftPillarMesh.receiveShadow = true;
+  monumentGroup.add(leftPillarMesh);
+
+  addCrenellatedCrown(leftPillarX, leftCrownMat);
+
+  // Right Pillar + Base Plinth Collar + Carved Crenellated Crown
   const rightPillarX = tier2X + 0.5;
   const rightCollar = new THREE.Mesh(collarGeo, rightPillarMat);
   rightCollar.position.set(rightPillarX, tier2TopY + 0.04, pillarZ);
@@ -285,19 +288,7 @@ export function buildMonument(materials: GraniteMaterials): MonumentBuildResult 
   rightPillarMesh.receiveShadow = true;
   monumentGroup.add(rightPillarMesh);
 
-  const rightCapMesh = new THREE.Mesh(
-    trackGeo(
-      new THREE.BoxGeometry(pillarWidth + 0.03, 0.1, pillarDepth + 0.03)
-    ),
-    rightCapMat
-  );
-  rightCapMesh.position.set(
-    rightPillarX,
-    tier2TopY + pillarHeight + 0.05,
-    pillarZ
-  );
-  rightCapMesh.castShadow = true;
-  monumentGroup.add(rightCapMesh);
+  addCrenellatedCrown(rightPillarX, rightCapMat);
 
   // Gold-Bordered "Name" Plaques on Both Pillars - 0.45 x 0.54 aspect ratio
   const namePlaqueGeo = trackGeo(new THREE.BoxGeometry(0.45, 0.54, 0.032));

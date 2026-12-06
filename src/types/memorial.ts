@@ -113,7 +113,7 @@ export const MONUMENT_ELEMENT_LIST: MonumentElementMeta[] = [
   },
   {
     key: "rightCap",
-    label: "Right Pillar Cap",
+    label: "Right Pillar Crown",
     group: "pillars",
     defaultColor: DEFAULT_MONUMENT_COLORS.rightCap,
     finish: "Speckled Grey Granite",
