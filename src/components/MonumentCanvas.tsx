@@ -5,7 +5,10 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import {
   CAMERA_PRESETS,
+  MONUMENT_ELEMENT_LIST,
   type CameraPresetKey,
+  type MonumentColorsMap,
+  type MonumentElementKey,
   type PlaqueKey,
   type PlaqueStateMap,
   type SceneMode,
@@ -27,6 +30,7 @@ interface MonumentCanvasProps {
   sunAngle: number;
   autoOrbit: boolean;
   plaques: PlaqueStateMap;
+  elementColors: MonumentColorsMap;
   cameraRequest: CameraRequest;
   onPlaqueSelect: (key: PlaqueKey) => void;
 }
@@ -44,6 +48,7 @@ export default function MonumentCanvas({
   sunAngle,
   autoOrbit,
   plaques,
+  elementColors,
   cameraRequest,
   onPlaqueSelect,
 }: MonumentCanvasProps) {
@@ -60,6 +65,10 @@ export default function MonumentCanvas({
   const onPlaqueSelectRef = useRef(onPlaqueSelect);
   const prevPlaquesRef = useRef<PlaqueStateMap | null>(null);
   const latestPlaquesRef = useRef<PlaqueStateMap>(plaques);
+  const prevColorsRef = useRef<MonumentColorsMap | null>(null);
+  const latestColorsRef = useRef<MonumentColorsMap>(elementColors);
+  const colorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingColorKeysRef = useRef<Set<MonumentElementKey>>(new Set());
 
   useEffect(() => {
     onPlaqueSelectRef.current = onPlaqueSelect;
@@ -72,6 +81,7 @@ export default function MonumentCanvas({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+    const pendingColorKeys = pendingColorKeysRef.current;
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
@@ -136,7 +146,7 @@ export default function MonumentCanvas({
     env.updateSunPosition(sunAngle, 38);
     env.applyLightingMood(moodRef.current);
 
-    // Sync initial plaques & refresh once Google Fonts finish loading
+    // Sync initial plaques & element colors & refresh once Google Fonts finish loading
     const keys: PlaqueKey[] = ["name1", "name2", "photo"];
     keys.forEach((k) => {
       monument.refreshPlaque(k, latestPlaquesRef.current[k]);
@@ -146,6 +156,15 @@ export default function MonumentCanvas({
       name2: { ...latestPlaquesRef.current.name2 },
       photo: { ...latestPlaquesRef.current.photo },
     };
+
+    MONUMENT_ELEMENT_LIST.forEach(({ key }) => {
+      monument.setElementColor(
+        key,
+        latestColorsRef.current[key],
+        latestPlaquesRef.current
+      );
+    });
+    prevColorsRef.current = { ...latestColorsRef.current };
 
     let disposed = false;
     if (typeof document !== "undefined" && document.fonts?.ready) {
@@ -296,6 +315,11 @@ export default function MonumentCanvas({
 
     return () => {
       disposed = true;
+      if (colorTimerRef.current) {
+        clearTimeout(colorTimerRef.current);
+        colorTimerRef.current = null;
+      }
+      pendingColorKeys.clear();
       cancelAnimationFrame(animFrameId);
       resizeObserver?.disconnect();
       window.removeEventListener("resize", handleResize);
@@ -364,6 +388,47 @@ export default function MonumentCanvas({
       photo: { ...plaques.photo },
     };
   }, [plaques]);
+
+  // Sync per-element monument colors (instant for metals, coalesced for procedural granite)
+  useEffect(() => {
+    latestColorsRef.current = elementColors;
+    const monument = monumentRef.current;
+    if (!monument) return;
+
+    const prev = prevColorsRef.current;
+    let hasCanvasPending = false;
+
+    MONUMENT_ELEMENT_LIST.forEach(({ key }) => {
+      const nextColor = elementColors[key];
+      if (prev && prev[key] === nextColor) return;
+
+      if (key === "bollards" || key === "chains") {
+        monument.setElementColor(key, nextColor, latestPlaquesRef.current);
+      } else {
+        pendingColorKeysRef.current.add(key);
+        hasCanvasPending = true;
+      }
+    });
+
+    prevColorsRef.current = { ...elementColors };
+
+    if (hasCanvasPending && !colorTimerRef.current) {
+      colorTimerRef.current = setTimeout(() => {
+        colorTimerRef.current = null;
+        const currentMonument = monumentRef.current;
+        if (!currentMonument) return;
+        const keysToApply = Array.from(pendingColorKeysRef.current);
+        pendingColorKeysRef.current.clear();
+        keysToApply.forEach((key) => {
+          currentMonument.setElementColor(
+            key,
+            latestColorsRef.current[key],
+            latestPlaquesRef.current
+          );
+        });
+      }, 35);
+    }
+  }, [elementColors]);
 
   // Smooth camera preset transitions
   useEffect(() => {
